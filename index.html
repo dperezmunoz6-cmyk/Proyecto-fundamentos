@@ -99,7 +99,39 @@
     .spacer { flex: 1; }
     .error { color: var(--out); font-size: .9rem; font-weight: 600; margin: 0; }
 
+    [hidden] { display: none !important; }
+    fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+    fieldset:disabled input, fieldset:disabled textarea { opacity: .75; }
+    .stepper button:disabled { opacity: .3; pointer-events: none; }
+    select { font: inherit; color: var(--text); background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; padding: .7rem .8rem; }
+    select:focus { outline: none; border-color: var(--accent); }
+    .top-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
+    .top-actions button { padding: .55rem .9rem; }
+    .who { display: flex; align-items: center; gap: .5rem; font-weight: 700; font-size: .92rem; margin-right: .25rem; }
+    .role { font-style: normal; font-size: .75rem; font-weight: 700; padding: .15rem .65rem; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); }
+    .role.admin { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .by { display: block; font-size: .8rem; color: var(--muted); margin-top: .25rem; }
+
+    .auth { min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; }
+    .auth-card { width: min(100%, 410px); background: var(--surface); border: 1.5px solid var(--line); border-radius: 24px; padding: 2rem 1.75rem; box-shadow: 0 24px 50px -24px color-mix(in srgb, var(--accent) 80%, transparent); }
+    .auth-card h2 { font: 700 1.25rem var(--display); letter-spacing: -.03em; margin: 1.5rem 0 .3rem; }
+    .auth-card .hello { margin: 0 0 1.25rem; }
+    .auth-card label { display: block; font-weight: 700; font-size: .9rem; margin-bottom: .9rem; }
+    .auth-card label input { margin-top: .35rem; font-weight: 400; }
+    .auth-card .primary { width: 100%; margin-top: .6rem; padding: .85rem; }
+
+    #udlg { width: min(94vw, 560px); }
+    .ulist { list-style: none; margin: 0 0 1.25rem; padding: 0; display: grid; gap: .5rem; }
+    .ulist li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: .6rem; background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 14px; padding: .6rem .8rem; }
+    .ulist .uname { font-weight: 700; overflow-wrap: anywhere; }
+    .ulist button { padding: .45rem .8rem; font-size: .85rem; }
+    #udlg h3 { font: 700 1rem var(--display); letter-spacing: -.02em; margin: 0 0 .7rem; }
+    .urow { display: grid; grid-template-columns: 1fr 1fr auto; gap: .5rem; margin-bottom: .6rem; }
+    .perms { color: var(--muted); font-size: .85rem; margin: 1rem 0 0; }
+
     @media (max-width: 560px) {
+      .urow { grid-template-columns: 1fr; }
+      .ulist li { grid-template-columns: 1fr; }
       .row { grid-template-columns: 1fr; }
       .stepper { justify-content: flex-end; }
       .panel .add { width: 100%; }
@@ -108,15 +140,20 @@
   </style>
 </head>
 <body>
-  <div class="shell">
+  <div class="shell" id="app" hidden>
     <header class="top">
       <div>
         <h1 class="brand">Kárdex<i>.</i></h1>
         <p class="hello">Tu inventario, al día.</p>
       </div>
+      <div class="top-actions">
+        <span class="who" id="who"></span>
+        <button class="ghost" id="users-btn" type="button" hidden>Usuarios</button>
+        <button class="ghost" id="logout" type="button">Salir</button>
       <button class="ghost" id="theme" type="button" aria-label="Cambiar entre modo oscuro y claro">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
       </button>
+      </div>
     </header>
 
     <section class="panel">
@@ -132,10 +169,52 @@
     <div class="empty" id="empty" hidden></div>
   </div>
 
+  <main class="auth" id="auth" hidden>
+    <div class="auth-card">
+      <h1 class="brand">Kárdex<i>.</i></h1>
+      <h2 id="auth-title"></h2>
+      <p class="hello" id="auth-hint"></p>
+      <form id="auth-form">
+        <label>Usuario
+          <input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false">
+        </label>
+        <label>Contraseña
+          <input name="password" type="password" required autocomplete="current-password">
+        </label>
+        <p class="error" id="auth-err" role="alert" hidden></p>
+        <button class="primary" id="auth-submit" type="submit">Entrar</button>
+      </form>
+    </div>
+  </main>
+
+  <dialog id="udlg">
+    <h2>Usuarios</h2>
+    <ul class="ulist" id="ulist"></ul>
+    <form id="uform" autocomplete="off">
+      <h3>Nuevo usuario</h3>
+      <div class="urow">
+        <input name="username" placeholder="Usuario" required autocapitalize="none" aria-label="Nombre de usuario">
+        <input name="password" type="password" placeholder="Contraseña (mín. 6)" required autocomplete="new-password" aria-label="Contraseña">
+        <select name="role" aria-label="Rol">
+          <option value="usuario">Usuario</option>
+          <option value="admin">Administrador</option>
+        </select>
+      </div>
+      <p class="error" id="uerr" role="alert" hidden></p>
+      <div class="dlg-actions">
+        <span class="spacer"></span>
+        <button type="button" class="ghost" id="uclose">Cerrar</button>
+        <button type="submit" class="primary">Crear usuario</button>
+      </div>
+    </form>
+    <p class="perms"><b>Administrador:</b> ve y edita todo, elimina productos y gestiona usuarios. <b>Usuario:</b> ve todo, agrega productos, ajusta cantidades y edita solo los que agregó; no elimina ni gestiona usuarios.</p>
+  </dialog>
+
   <dialog id="dlg">
     <form id="form" autocomplete="off">
       <h2 id="dlg-title">Agregar producto</h2>
 
+      <fieldset id="fields">
       <div class="photo">
         <div class="thumb" id="preview" aria-hidden="true"></div>
         <div class="photo-actions">
@@ -155,6 +234,7 @@
       <label>Nota
         <textarea name="note" rows="3" maxlength="500" placeholder="Ubicación, proveedor, estado, lo que necesites recordar"></textarea>
       </label>
+      </fieldset>
       <p class="error" id="err" role="alert" hidden></p>
       <div class="dlg-actions">
         <button type="button" class="danger" id="del" hidden>Eliminar</button>
@@ -181,8 +261,8 @@
 
     const db = {
       async list() { return readAll().sort((a, b) => b.updatedAt - a.updatedAt); },
-      async create({ name, quantity, note, photo }) {
-        const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, quantity, note, photo: photo || "", updatedAt: Date.now() };
+      async create({ name, quantity, note, photo, createdBy, createdByName }) {
+        const item = { id: uid(), name, quantity, note, photo: photo || "", createdBy: createdBy || "", createdByName: createdByName || "", updatedAt: Date.now() };
         writeAll([...readAll(), item]);
         return item;
       },
@@ -193,6 +273,56 @@
       },
       async remove(id) { writeAll(readAll().filter((i) => i.id !== id)); },
     };
+
+    const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+    /* ───────── Usuarios y sesión ─────────
+       OJO: por ahora es una simulación en el navegador. Con Supabase Auth y sus
+       reglas de seguridad (RLS), estos permisos se harán cumplir en el servidor. */
+    const USERS_KEY = "kardex:usuarios", SESSION_KEY = "kardex:sesion";
+    const readUsers = () => { try { return JSON.parse(localStorage.getItem(USERS_KEY)) || []; } catch (e) { return []; } };
+    const writeUsers = (u) => { try { localStorage.setItem(USERS_KEY, JSON.stringify(u)); } catch (e) { throw new Error("No se pudo guardar el usuario."); } };
+
+    async function hashPw(pw, salt) {
+      const data = new TextEncoder().encode(salt + ":" + pw);
+      if (window.crypto && crypto.subtle) {
+        const buf = await crypto.subtle.digest("SHA-256", data);
+        return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      }
+      let h = 5381; for (const b of data) h = ((h << 5) + h + b) >>> 0; // respaldo si el navegador no tiene crypto.subtle
+      return "x" + h.toString(16);
+    }
+
+    const auth = {
+      list: readUsers,
+      async create({ username, password, role }) {
+        const users = readUsers();
+        const name = username.trim().toLowerCase();
+        if (!/^[a-z0-9._-]{3,30}$/.test(name)) throw new Error("El usuario debe tener de 3 a 30 caracteres: letras, números, punto, guion o guion bajo.");
+        if (password.length < 6) throw new Error("La contraseña debe tener al menos 6 caracteres.");
+        if (users.some((u) => u.username === name)) throw new Error("Ese nombre de usuario ya existe.");
+        const salt = uid();
+        const user = { id: uid(), username: name, role, salt, hash: await hashPw(password, salt) };
+        writeUsers([...users, user]);
+        return user;
+      },
+      async login(username, password) {
+        const u = readUsers().find((x) => x.username === username.trim().toLowerCase());
+        if (!u || u.hash !== (await hashPw(password, u.salt))) throw new Error("Usuario o contraseña incorrectos.");
+        return u;
+      },
+      setRole(id, role) { writeUsers(readUsers().map((u) => (u.id === id ? { ...u, role } : u))); },
+      remove(id) { writeUsers(readUsers().filter((u) => u.id !== id)); },
+    };
+
+    /* Qué puede hacer cada rol. Cambia los true/false para ajustar permisos. */
+    const PERMISOS = {
+      admin:   { agregar: true, ajustarCantidad: true, editarTodo: true,  eliminar: true,  usuarios: true  },
+      usuario: { agregar: true, ajustarCantidad: true, editarTodo: false, eliminar: false, usuarios: false },
+    };
+    let session = null;
+    const can = (p) => !!session && !!PERMISOS[session.role][p];
+    const canEdit = (item) => can("editarTodo") || (!!session && !!item.createdBy && item.createdBy === session.id);
 
     /* ───────── Interfaz ───────── */
     const $ = (id) => document.getElementById(id);
@@ -210,6 +340,7 @@
 
     function render() {
       const term = q.value.trim().toLowerCase();
+      const lock = can("ajustarCantidad") ? "" : "disabled";
       const shown = items.filter((i) => !term || i.name.toLowerCase().includes(term) || i.note.toLowerCase().includes(term));
 
       const units = items.reduce((s, i) => s + i.quantity, 0);
@@ -227,13 +358,14 @@
             <span class="txt">
               <span class="name">${esc(i.name)}</span>
               ${i.note ? `<span class="note">${esc(i.note)}</span>` : ""}
+              ${i.createdByName ? `<span class="by">Agregado por ${esc(i.createdByName)}</span>` : ""}
               <span class="tag">${label[s]}</span>
             </span>
           </button>
           <div class="stepper">
-            <button data-act="dec" type="button" aria-label="Quitar una unidad de ${esc(i.name)}">−</button>
+            <button data-act="dec" type="button" ${lock} aria-label="Quitar una unidad de ${esc(i.name)}">−</button>
             <span class="qty">${i.quantity}</span>
-            <button data-act="inc" type="button" aria-label="Agregar una unidad de ${esc(i.name)}">+</button>
+            <button data-act="inc" type="button" ${lock} aria-label="Agregar una unidad de ${esc(i.name)}">+</button>
           </div>
         </li>`;
       }).join("");
@@ -250,7 +382,7 @@
 
     function setPhoto(data) {
       photoData = data;
-      preview.innerHTML = thumbHTML(form.name.value || "?", data);
+      preview.innerHTML = thumbHTML(form.elements.name.value || "?", data);
       unpick.hidden = !data;
       $("pick").textContent = data ? "Cambiar foto" : "Subir foto";
     }
@@ -277,17 +409,21 @@
     function openDialog(item) {
       editingId = item ? item.id : null;
       $("dlg-title").textContent = item ? "Editar producto" : "Agregar producto";
-      form.name.value = item ? item.name : "";
-      form.quantity.value = item ? item.quantity : 1;
-      form.note.value = item ? item.note : "";
+      form.elements.name.value = item ? item.name : "";
+      form.elements.quantity.value = item ? item.quantity : 1;
+      form.elements.note.value = item ? item.note : "";
       setPhoto(item ? item.photo || "" : "");
       fileInput.value = "";
-      delBtn.hidden = !item;
+      const editable = !item || canEdit(item);
+      $("fields").disabled = !editable;
+      $("save").hidden = !editable;
+      $("dlg-title").textContent = !item ? "Agregar producto" : editable ? "Editar producto" : "Detalle del producto";
+      delBtn.hidden = !item || !can("eliminar");
       delBtn.textContent = "Eliminar";
       delBtn.classList.remove("confirm");
       err.hidden = true;
       dlg.showModal();
-      form.name.focus();
+      form.elements.name.focus();
     }
 
     list.addEventListener("click", async (e) => {
@@ -309,18 +445,18 @@
       err.hidden = true;
       try { setPhoto(await shrinkImage(file)); } catch (ex) { showError(ex.message); }
     });
-    form.name.addEventListener("input", () => { if (!photoData) preview.innerHTML = thumbHTML(form.name.value || "?", ""); });
+    form.elements.name.addEventListener("input", () => { if (!photoData) preview.innerHTML = thumbHTML(form.elements.name.value || "?", ""); });
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const name = form.name.value.trim();
-      const quantity = parseInt(form.quantity.value, 10);
-      const note = form.note.value.trim();
+      const name = form.elements.name.value.trim();
+      const quantity = parseInt(form.elements.quantity.value, 10);
+      const note = form.elements.note.value.trim();
       if (!name) return showError("El nombre es obligatorio.");
       if (!Number.isInteger(quantity) || quantity < 0) return showError("La cantidad debe ser un número entero, 0 o mayor.");
       try {
         if (editingId) await db.update(editingId, { name, quantity, note, photo: photoData });
-        else await db.create({ name, quantity, note, photo: photoData });
+        else await db.create({ name, quantity, note, photo: photoData, createdBy: session.id, createdByName: session.username });
         dlg.close();
         await load();
       } catch (ex) { showError(ex.message); }
@@ -348,7 +484,97 @@
       try { localStorage.setItem("kardex:tema", next); } catch (e) {}
     });
 
-    load();
+    /* ───────── Acceso y gestión de usuarios ───────── */
+    const authEl = $("auth"), appEl = $("app"), authForm = $("auth-form"), authErr = $("auth-err");
+    const udlg = $("udlg"), uform = $("uform"), uerr = $("uerr");
+    const roleName = (r) => (r === "admin" ? "Administrador" : "Usuario");
+    let authMode = "login";
+
+    function showAuth(mode) {
+      authMode = mode; session = null;
+      appEl.hidden = true; authEl.hidden = false;
+      $("auth-title").textContent = mode === "setup" ? "Crea la cuenta de administrador" : "Inicia sesión";
+      $("auth-hint").textContent = mode === "setup"
+        ? "Es la primera vez que se abre Kárdex aquí. Esta cuenta podrá crear al resto de usuarios."
+        : "Entra con el usuario que te dio el administrador.";
+      $("auth-submit").textContent = mode === "setup" ? "Crear administrador" : "Entrar";
+      authForm.elements.password.autocomplete = mode === "setup" ? "new-password" : "current-password";
+      authForm.reset(); authErr.hidden = true;
+      authForm.elements.username.focus();
+    }
+
+    function showApp(user) {
+      session = user;
+      authEl.hidden = true; appEl.hidden = false;
+      $("who").innerHTML = `${esc(user.username)} <em class="role ${user.role}">${roleName(user.role)}</em>`;
+      $("add").hidden = !can("agregar");
+      $("users-btn").hidden = !can("usuarios");
+      load();
+    }
+
+    authForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        const user = authMode === "setup"
+          ? await auth.create({ username: authForm.elements.username.value, password: authForm.elements.password.value, role: "admin" })
+          : await auth.login(authForm.elements.username.value, authForm.elements.password.value);
+        try { localStorage.setItem(SESSION_KEY, user.id); } catch (ex) {}
+        showApp(user);
+      } catch (ex) { authErr.textContent = ex.message; authErr.hidden = false; }
+    });
+
+    $("logout").addEventListener("click", () => {
+      try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+      showAuth("login");
+    });
+
+    function renderUsers() {
+      $("ulist").innerHTML = auth.list().map((u) => {
+        const me = u.id === session.id;
+        const controls = me
+          ? `<em class="role ${u.role}">${roleName(u.role)}</em><span></span>`
+          : `<select data-act="role" aria-label="Rol de ${esc(u.username)}">
+               <option value="usuario"${u.role === "usuario" ? " selected" : ""}>Usuario</option>
+               <option value="admin"${u.role === "admin" ? " selected" : ""}>Administrador</option>
+             </select>
+             <button type="button" class="danger" data-act="udel">Eliminar</button>`;
+        return `<li data-id="${esc(u.id)}"><span class="uname">${esc(u.username)}${me ? " (tú)" : ""}</span>${controls}</li>`;
+      }).join("");
+    }
+
+    $("users-btn").addEventListener("click", () => { if (!can("usuarios")) return; renderUsers(); uerr.hidden = true; udlg.showModal(); });
+    $("uclose").addEventListener("click", () => udlg.close());
+    udlg.addEventListener("click", (e) => { if (e.target === udlg) udlg.close(); });
+
+    $("ulist").addEventListener("change", (e) => {
+      if (!can("usuarios") || e.target.dataset.act !== "role") return;
+      auth.setRole(e.target.closest("li").dataset.id, e.target.value);
+      renderUsers();
+    });
+    $("ulist").addEventListener("click", (e) => {
+      const btn = e.target.closest('[data-act="udel"]');
+      if (!btn || !can("usuarios")) return;
+      if (!btn.classList.contains("confirm")) { btn.classList.add("confirm"); btn.textContent = "¿Seguro?"; return; }
+      auth.remove(btn.closest("li").dataset.id);
+      renderUsers();
+    });
+
+    uform.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!can("usuarios")) return;
+      try {
+        await auth.create({ username: uform.elements.username.value, password: uform.elements.password.value, role: uform.elements.role.value });
+        uform.reset(); uerr.hidden = true;
+        renderUsers();
+      } catch (ex) { uerr.textContent = ex.message; uerr.hidden = false; }
+    });
+
+    (function boot() {
+      const users = auth.list();
+      let sid = ""; try { sid = localStorage.getItem(SESSION_KEY) || ""; } catch (e) {}
+      const user = users.find((u) => u.id === sid);
+      if (user) showApp(user); else showAuth(users.length ? "login" : "setup");
+    })();
   </script>
 </body>
 </html>
