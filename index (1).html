@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kárdex · Tu inventario, al día</title>
+  <script>
+    try { document.documentElement.dataset.theme = localStorage.getItem("kardex:tema") || "dark"; } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #07070f; --surface: #13132a; --surface-2: #1d1d3a; --line: #33335a;
+      --text: #f6f5ff; --muted: #a09ec7; --accent: #6e4bff; --on-accent: #ffffff;
+      --chip: #f6f5ff; --on-chip: #0b0b1c;
+      --ok: #3ddc97; --low: #ffb020; --out: #ff4d6d;
+      --display: "Unbounded", "Segoe UI", system-ui, sans-serif;
+      --body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    [data-theme="light"] {
+      --bg: #efedfa; --surface: #ffffff; --surface-2: #e7e4f7; --line: #cfcae9;
+      --text: #12102e; --muted: #5f5d86; --accent: #5b3df5; --on-accent: #ffffff;
+      --chip: #12102e; --on-chip: #ffffff;
+      --ok: #079669; --low: #b36b00; --out: #d12d52;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { color-scheme: dark; }
+    [data-theme="light"] { color-scheme: light; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 400 16px/1.5 var(--body); }
+    .shell { max-width: 900px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+    .brand { font: 900 clamp(1.8rem, 6vw, 2.6rem)/1 var(--display); letter-spacing: -.05em; margin: 0; }
+    .brand i { font-style: normal; color: var(--accent); }
+    .hello { color: var(--muted); font-size: .95rem; margin: .35rem 0 0; }
+
+    button { font: 700 .95rem var(--body); border-radius: 12px; padding: .7rem 1.15rem; border: 1.5px solid transparent; cursor: pointer; transition: transform .12s, background .15s, border-color .15s; }
+    button:active { transform: scale(.97); }
+    :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+    .primary { background: var(--accent); color: var(--on-accent); }
+    .primary:hover { filter: brightness(1.12); }
+    .ghost { background: transparent; color: var(--text); border-color: var(--line); }
+    .ghost:hover { background: var(--surface-2); }
+    #theme { padding: .65rem; display: grid; place-items: center; }
+    .danger { background: transparent; color: var(--out); border-color: color-mix(in srgb, var(--out) 55%, transparent); }
+    .danger.confirm { background: var(--out); color: #fff; }
+
+    /* Panel principal: el bloque de color fuerte de la página */
+    .panel { background: var(--accent); color: var(--on-accent); border-radius: 22px; padding: 1.4rem 1.5rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.25rem; margin-bottom: 1.5rem; box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--accent) 70%, transparent); }
+    .stats { display: flex; flex-wrap: wrap; gap: 1.75rem; }
+    .stats b { display: block; font: 900 1.9rem/1.1 var(--display); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+    .stats span { font-size: .88rem; font-weight: 600; opacity: .85; }
+    .stats .warn b { color: #ffe08a; }
+    .panel .add { background: #fff; color: #1a1040; padding: .85rem 1.4rem; font-size: 1rem; }
+    .panel .add:hover { background: #ffe08a; }
+
+    input, textarea { width: 100%; font: inherit; color: var(--text); background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; padding: .75rem .95rem; }
+    input::placeholder, textarea::placeholder { color: var(--muted); }
+    input:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+    .toolbar { margin-bottom: 1rem; }
+
+    .list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+    .row { --state: var(--ok); display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .75rem 1.25rem; background: var(--surface); border: 1.5px solid var(--line); border-radius: 18px; padding: .8rem .9rem .8rem .8rem; position: relative; overflow: hidden; }
+    .row::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: var(--state); }
+    .row.low { --state: var(--low); } .row.out { --state: var(--out); }
+    .info { display: flex; align-items: center; gap: 1rem; min-width: 0; text-align: left; background: none; border: 0; padding: 0 0 0 .4rem; color: inherit; cursor: pointer; }
+    .info:hover .name { color: var(--accent); }
+    .thumb { flex: none; width: 76px; height: 76px; border-radius: 14px; background: var(--surface-2); border: 1.5px solid var(--line); display: grid; place-items: center; overflow: hidden; font: 900 1.6rem var(--display); color: var(--accent); }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .txt { min-width: 0; }
+    .name { display: block; font: 700 1.05rem/1.3 var(--display); letter-spacing: -.02em; overflow-wrap: anywhere; }
+    .note { display: block; color: var(--muted); font-size: .92rem; margin-top: .2rem; overflow-wrap: anywhere; max-width: 55ch; }
+    .tag { display: inline-block; margin-top: .45rem; font-size: .78rem; font-weight: 700; color: var(--state); background: color-mix(in srgb, var(--state) 16%, transparent); padding: .12rem .6rem; border-radius: 99px; }
+    .stepper { display: flex; align-items: center; gap: .5rem; }
+    .stepper button { width: 2.5rem; height: 2.5rem; padding: 0; font-size: 1.3rem; background: var(--surface-2); color: var(--text); border-color: var(--line); }
+    .stepper button:hover { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+    .qty { min-width: 3.6rem; text-align: center; padding: .35rem .7rem; border-radius: 12px; background: var(--chip); color: var(--on-chip); font: 900 1.5rem/1.2 var(--display); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+    .row.out .qty { background: var(--out); color: #fff; }
+
+    .empty { text-align: center; color: var(--muted); padding: 3rem 1rem; border: 2px dashed var(--line); border-radius: 18px; }
+    .empty strong { display: block; color: var(--text); font: 700 1.1rem var(--display); letter-spacing: -.02em; margin-bottom: .4rem; }
+    .empty button { margin-top: 1rem; }
+
+    dialog { width: min(92vw, 460px); max-height: 92vh; background: var(--surface); color: var(--text); border: 1.5px solid var(--line); border-radius: 22px; padding: 1.5rem; }
+    dialog::backdrop { background: rgb(4 4 12 / .7); backdrop-filter: blur(5px); }
+    dialog h2 { font: 700 1.3rem var(--display); letter-spacing: -.03em; margin: 0 0 1rem; }
+    dialog label { display: block; font-weight: 700; font-size: .9rem; margin-bottom: .9rem; }
+    dialog label input, dialog label textarea { margin-top: .35rem; font-weight: 400; }
+    textarea { resize: vertical; }
+    .photo { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+    .photo .thumb { width: 88px; height: 88px; }
+    .photo-actions { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; }
+    .photo-actions button { padding: .5rem .9rem; font-size: .88rem; }
+    .photo-actions small { color: var(--muted); }
+    #file { display: none; }
+    .dlg-actions { display: flex; gap: .5rem; align-items: center; margin-top: 1.25rem; }
+    .spacer { flex: 1; }
+    .error { color: var(--out); font-size: .9rem; font-weight: 600; margin: 0; }
+
+    @media (max-width: 560px) {
+      .row { grid-template-columns: 1fr; }
+      .stepper { justify-content: flex-end; }
+      .panel .add { width: 100%; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="top">
+      <div>
+        <h1 class="brand">Kárdex<i>.</i></h1>
+        <p class="hello">Tu inventario, al día.</p>
+      </div>
+      <button class="ghost" id="theme" type="button" aria-label="Cambiar entre modo oscuro y claro">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+    </header>
+
+    <section class="panel">
+      <div class="stats" id="stats" aria-live="polite"></div>
+      <button class="add" id="add" type="button">Agregar producto</button>
+    </section>
+
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="Buscar por nombre o nota" aria-label="Buscar productos">
+    </div>
+
+    <ul class="list" id="list"></ul>
+    <div class="empty" id="empty" hidden></div>
+  </div>
+
+  <dialog id="dlg">
+    <form id="form" autocomplete="off">
+      <h2 id="dlg-title">Agregar producto</h2>
+
+      <div class="photo">
+        <div class="thumb" id="preview" aria-hidden="true"></div>
+        <div class="photo-actions">
+          <button type="button" class="ghost" id="pick">Subir foto</button>
+          <button type="button" class="ghost" id="unpick" hidden>Quitar foto</button>
+          <small>Opcional. Se ajusta sola de tamaño.</small>
+        </div>
+        <input type="file" id="file" accept="image/*">
+      </div>
+
+      <label>Nombre
+        <input name="name" required maxlength="100" placeholder="Ej: Cable HDMI 2m">
+      </label>
+      <label>Cantidad
+        <input name="quantity" type="number" min="0" step="1" value="1" required inputmode="numeric">
+      </label>
+      <label>Nota
+        <textarea name="note" rows="3" maxlength="500" placeholder="Ubicación, proveedor, estado, lo que necesites recordar"></textarea>
+      </label>
+      <p class="error" id="err" role="alert" hidden></p>
+      <div class="dlg-actions">
+        <button type="button" class="danger" id="del" hidden>Eliminar</button>
+        <span class="spacer"></span>
+        <button type="button" class="ghost" id="cancel">Cancelar</button>
+        <button type="submit" class="primary" id="save">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const LOW_STOCK = 5; // a partir de aquí se marca "Quedan pocas"
+
+    /* ───────── Capa de datos ─────────
+       Por ahora guarda en el navegador (localStorage).
+       Cuando conectemos Supabase, solo se reemplazan estas funciones
+       (la foto pasaría a Supabase Storage en lugar de guardarse aquí). */
+    const KEY = "kardex:items";
+    const readAll = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
+    const writeAll = (items) => {
+      try { localStorage.setItem(KEY, JSON.stringify(items)); }
+      catch (e) { throw new Error("No hay espacio para guardar. Quita fotos de otros productos o usa una imagen más pequeña."); }
+    };
+
+    const db = {
+      async list() { return readAll().sort((a, b) => b.updatedAt - a.updatedAt); },
+      async create({ name, quantity, note, photo }) {
+        const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, quantity, note, photo: photo || "", updatedAt: Date.now() };
+        writeAll([...readAll(), item]);
+        return item;
+      },
+      async update(id, fields) {
+        const items = readAll().map((i) => (i.id === id ? { ...i, ...fields, updatedAt: Date.now() } : i));
+        writeAll(items);
+        return items.find((i) => i.id === id);
+      },
+      async remove(id) { writeAll(readAll().filter((i) => i.id !== id)); },
+    };
+
+    /* ───────── Interfaz ───────── */
+    const $ = (id) => document.getElementById(id);
+    const list = $("list"), empty = $("empty"), stats = $("stats"), q = $("q");
+    const dlg = $("dlg"), form = $("form"), err = $("err"), delBtn = $("del");
+    const fileInput = $("file"), preview = $("preview"), unpick = $("unpick");
+    let items = [], editingId = null, photoData = "";
+
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const state = (n) => (n === 0 ? "out" : n <= LOW_STOCK ? "low" : "ok");
+    const label = { out: "Agotado", low: "Quedan pocas", ok: "En stock" };
+    const thumbHTML = (name, photo) => photo ? `<img src="${photo}" alt="">` : esc((name.trim()[0] || "?").toUpperCase());
+
+    function showError(msg) { err.textContent = msg; err.hidden = false; }
+
+    function render() {
+      const term = q.value.trim().toLowerCase();
+      const shown = items.filter((i) => !term || i.name.toLowerCase().includes(term) || i.note.toLowerCase().includes(term));
+
+      const units = items.reduce((s, i) => s + i.quantity, 0);
+      const attention = items.filter((i) => i.quantity <= LOW_STOCK).length;
+      stats.innerHTML = `
+        <div><b>${items.length}</b><span>productos</span></div>
+        <div><b>${units}</b><span>unidades</span></div>
+        <div class="${attention ? "warn" : ""}"><b>${attention}</b><span>por reponer</span></div>`;
+
+      list.innerHTML = shown.map((i) => {
+        const s = state(i.quantity);
+        return `<li class="row ${s}" data-id="${esc(i.id)}">
+          <button class="info" data-act="edit" type="button">
+            <span class="thumb">${thumbHTML(i.name, i.photo)}</span>
+            <span class="txt">
+              <span class="name">${esc(i.name)}</span>
+              ${i.note ? `<span class="note">${esc(i.note)}</span>` : ""}
+              <span class="tag">${label[s]}</span>
+            </span>
+          </button>
+          <div class="stepper">
+            <button data-act="dec" type="button" aria-label="Quitar una unidad de ${esc(i.name)}">−</button>
+            <span class="qty">${i.quantity}</span>
+            <button data-act="inc" type="button" aria-label="Agregar una unidad de ${esc(i.name)}">+</button>
+          </div>
+        </li>`;
+      }).join("");
+
+      empty.hidden = shown.length > 0;
+      if (!shown.length) {
+        empty.innerHTML = items.length
+          ? `<strong>Sin resultados</strong>Ningún producto coincide con “${esc(q.value)}”.`
+          : `<strong>Tu inventario está vacío</strong>Agrega tu primer producto con su foto, cantidad y una nota.<br><button class="primary" id="empty-add" type="button">Agregar producto</button>`;
+      }
+    }
+
+    async function load() { items = await db.list(); render(); }
+
+    function setPhoto(data) {
+      photoData = data;
+      preview.innerHTML = thumbHTML(form.name.value || "?", data);
+      unpick.hidden = !data;
+      $("pick").textContent = data ? "Cambiar foto" : "Subir foto";
+    }
+
+    // Reduce la imagen a máx. 480 px y la comprime para que quepa en el navegador.
+    function shrinkImage(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, 480 / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = Math.round(img.width * scale);
+          c.height = Math.round(img.height * scale);
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          resolve(c.toDataURL("image/jpeg", 0.8));
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("No se pudo leer la imagen. Prueba con un archivo JPG o PNG.")); };
+        img.src = url;
+      });
+    }
+
+    function openDialog(item) {
+      editingId = item ? item.id : null;
+      $("dlg-title").textContent = item ? "Editar producto" : "Agregar producto";
+      form.name.value = item ? item.name : "";
+      form.quantity.value = item ? item.quantity : 1;
+      form.note.value = item ? item.note : "";
+      setPhoto(item ? item.photo || "" : "");
+      fileInput.value = "";
+      delBtn.hidden = !item;
+      delBtn.textContent = "Eliminar";
+      delBtn.classList.remove("confirm");
+      err.hidden = true;
+      dlg.showModal();
+      form.name.focus();
+    }
+
+    list.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-act]");
+      if (!btn) return;
+      const id = btn.closest(".row").dataset.id;
+      const item = items.find((i) => i.id === id);
+      if (btn.dataset.act === "edit") return openDialog(item);
+      const quantity = Math.max(0, item.quantity + (btn.dataset.act === "inc" ? 1 : -1));
+      if (quantity === item.quantity) return;
+      try { await db.update(id, { quantity }); await load(); } catch (ex) { alert(ex.message); }
+    });
+
+    $("pick").addEventListener("click", () => fileInput.click());
+    unpick.addEventListener("click", () => { setPhoto(""); fileInput.value = ""; });
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+      err.hidden = true;
+      try { setPhoto(await shrinkImage(file)); } catch (ex) { showError(ex.message); }
+    });
+    form.name.addEventListener("input", () => { if (!photoData) preview.innerHTML = thumbHTML(form.name.value || "?", ""); });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = form.name.value.trim();
+      const quantity = parseInt(form.quantity.value, 10);
+      const note = form.note.value.trim();
+      if (!name) return showError("El nombre es obligatorio.");
+      if (!Number.isInteger(quantity) || quantity < 0) return showError("La cantidad debe ser un número entero, 0 o mayor.");
+      try {
+        if (editingId) await db.update(editingId, { name, quantity, note, photo: photoData });
+        else await db.create({ name, quantity, note, photo: photoData });
+        dlg.close();
+        await load();
+      } catch (ex) { showError(ex.message); }
+    });
+
+    delBtn.addEventListener("click", async () => {
+      if (!delBtn.classList.contains("confirm")) {
+        delBtn.classList.add("confirm");
+        delBtn.textContent = "Confirmar eliminación";
+        return;
+      }
+      await db.remove(editingId);
+      dlg.close();
+      await load();
+    });
+
+    $("add").addEventListener("click", () => openDialog());
+    $("cancel").addEventListener("click", () => dlg.close());
+    empty.addEventListener("click", (e) => { if (e.target.id === "empty-add") openDialog(); });
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+    q.addEventListener("input", render);
+    $("theme").addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem("kardex:tema", next); } catch (e) {}
+    });
+
+    load();
+  </script>
+</body>
+</html>
