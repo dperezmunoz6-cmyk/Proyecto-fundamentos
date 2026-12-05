@@ -127,12 +127,16 @@
 
     #udlg { width: min(94vw, 560px); }
     .ulist { list-style: none; margin: 0 0 1.25rem; padding: 0; display: grid; gap: .5rem; }
-    .ulist li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: .6rem; background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 14px; padding: .6rem .8rem; }
+    .ulist li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .6rem; background: var(--surface-2); border: 1.5px solid var(--line); border-radius: 14px; padding: .6rem .8rem; }
     .ulist .uname { font-weight: 700; overflow-wrap: anywhere; }
     .ulist button { padding: .45rem .8rem; font-size: .85rem; }
     #udlg h3 { font: 700 1rem var(--display); letter-spacing: -.02em; margin: 0 0 .7rem; }
     .urow { display: grid; grid-template-columns: 1fr 1fr auto; gap: .5rem; margin-bottom: .6rem; }
     .perms { color: var(--muted); font-size: .85rem; margin: 1rem 0 0; }
+    .ulist .uname small { display: block; color: var(--muted); font-weight: 400; font-size: .82rem; }
+    .linklike { display: block; margin: 1rem auto 0; background: none; border: 0; color: var(--accent); font-weight: 700; padding: .3rem; text-decoration: underline; text-underline-offset: 3px; }
+    .okmsg { color: var(--ok); font-size: .9rem; font-weight: 600; margin: 0 0 .5rem; }
+    button:disabled { opacity: .6; cursor: progress; }
 
     @media (max-width: 560px) {
       .urow { grid-template-columns: 1fr; }
@@ -186,39 +190,32 @@
       <h2 id="auth-title"></h2>
       <p class="hello" id="auth-hint"></p>
       <form id="auth-form">
-        <label>Usuario
-          <input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false">
+        <label id="lbl-username" hidden>Nombre para mostrar
+          <input name="username" maxlength="30" autocomplete="nickname" placeholder="Ej: Ana">
+        </label>
+        <label>Correo
+          <input name="email" type="email" required autocomplete="email" autocapitalize="none" spellcheck="false">
         </label>
         <label>Contraseña
-          <input name="password" type="password" required autocomplete="current-password">
+          <input name="password" type="password" required minlength="6" autocomplete="current-password">
         </label>
         <p class="error" id="auth-err" role="alert" hidden></p>
+        <p class="okmsg" id="auth-msg" role="status" hidden></p>
         <button class="primary" id="auth-submit" type="submit">Entrar</button>
       </form>
+      <button class="linklike" id="auth-toggle" type="button"></button>
     </div>
   </main>
 
   <dialog id="udlg">
     <h2>Usuarios</h2>
     <ul class="ulist" id="ulist"></ul>
-    <form id="uform" autocomplete="off">
-      <h3>Nuevo usuario</h3>
-      <div class="urow">
-        <input name="username" placeholder="Usuario" required autocapitalize="none" aria-label="Nombre de usuario">
-        <input name="password" type="password" placeholder="Contraseña (mín. 6)" required autocomplete="new-password" aria-label="Contraseña">
-        <select name="role" aria-label="Rol">
-          <option value="usuario">Usuario</option>
-          <option value="admin">Administrador</option>
-        </select>
-      </div>
-      <p class="error" id="uerr" role="alert" hidden></p>
-      <div class="dlg-actions">
-        <span class="spacer"></span>
-        <button type="button" class="ghost" id="uclose">Cerrar</button>
-        <button type="submit" class="primary">Crear usuario</button>
-      </div>
-    </form>
-    <p class="perms"><b>Administrador:</b> ve y edita todo, elimina productos y gestiona usuarios. <b>Usuario:</b> ve todo, agrega productos, ajusta cantidades y edita solo los que agregó; no elimina ni gestiona usuarios.</p>
+    <p class="error" id="uerr" role="alert" hidden></p>
+    <div class="dlg-actions">
+      <span class="spacer"></span>
+      <button type="button" class="primary" id="uclose">Cerrar</button>
+    </div>
+    <p class="perms"><b>Administrador:</b> ve y edita todo, elimina productos y cambia roles. <b>Usuario:</b> ve todo, agrega productos, ajusta cantidades y edita solo los que agregó. Las personas se registran solas desde la pantalla de entrada; para eliminar una cuenta usa Authentication → Users en el panel de Supabase.</p>
   </dialog>
 
   <dialog id="dlg">
@@ -256,77 +253,99 @@
     </form>
   </dialog>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     const LOW_STOCK = 5; // a partir de aquí se marca "Quedan pocas"
 
-    /* ───────── Capa de datos ─────────
-       Por ahora guarda en el navegador (localStorage).
-       Cuando conectemos Supabase, solo se reemplazan estas funciones
-       (la foto pasaría a Supabase Storage en lugar de guardarse aquí). */
-    const KEY = "kardex:items";
-    const readAll = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
-    const writeAll = (items) => {
-      try { localStorage.setItem(KEY, JSON.stringify(items)); }
-      catch (e) { throw new Error("No hay espacio para guardar. Quita fotos de otros productos o usa una imagen más pequeña."); }
-    };
-
-    const db = {
-      async list() { return readAll().sort((a, b) => b.updatedAt - a.updatedAt); },
-      async create({ name, quantity, note, photo, createdBy, createdByName }) {
-        const item = { id: uid(), name, quantity, note, photo: photo || "", createdBy: createdBy || "", createdByName: createdByName || "", updatedAt: Date.now() };
-        writeAll([...readAll(), item]);
-        return item;
-      },
-      async update(id, fields) {
-        const items = readAll().map((i) => (i.id === id ? { ...i, ...fields, updatedAt: Date.now() } : i));
-        writeAll(items);
-        return items.find((i) => i.id === id);
-      },
-      async remove(id) { writeAll(readAll().filter((i) => i.id !== id)); },
-    };
+    /* ───────── Conexión con Supabase ─────────
+       La publishable key es pública por diseño: la seguridad la dan las reglas (RLS)
+       de supabase.sql. NUNCA pongas aquí la secret key ni la service_role. */
+    const SUPABASE_URL = "https://gwmsxhlpnmlciypzhlqi.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_sBxKfNeJOhrTnMDxcmzbtQ_JuTdtehL";
+    const BUCKET = "productos";
+    const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
     const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-    /* ───────── Usuarios y sesión ─────────
-       OJO: por ahora es una simulación en el navegador. Con Supabase Auth y sus
-       reglas de seguridad (RLS), estos permisos se harán cumplir en el servidor. */
-    const USERS_KEY = "kardex:usuarios", SESSION_KEY = "kardex:sesion";
-    const readUsers = () => { try { return JSON.parse(localStorage.getItem(USERS_KEY)) || []; } catch (e) { return []; } };
-    const writeUsers = (u) => { try { localStorage.setItem(USERS_KEY, JSON.stringify(u)); } catch (e) { throw new Error("No se pudo guardar el usuario."); } };
-
-    async function hashPw(pw, salt) {
-      const data = new TextEncoder().encode(salt + ":" + pw);
-      if (window.crypto && crypto.subtle) {
-        const buf = await crypto.subtle.digest("SHA-256", data);
-        return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-      }
-      let h = 5381; for (const b of data) h = ((h << 5) + h + b) >>> 0; // respaldo si el navegador no tiene crypto.subtle
-      return "x" + h.toString(16);
+    function niceError(e) {
+      const m = String((e && e.message) || e || "");
+      const map = [
+        [/invalid login credentials/i, "Correo o contraseña incorrectos."],
+        [/already registered|already been registered/i, "Ese correo ya está registrado."],
+        [/email not confirmed/i, "Confirma tu correo antes de entrar. Revisa tu bandeja de entrada."],
+        [/at least 6 characters/i, "La contraseña debe tener al menos 6 caracteres."],
+        [/rate limit|too many/i, "Demasiados intentos. Espera un momento e inténtalo de nuevo."],
+        [/row-level security|permission denied|not authorized/i, "No tienes permiso para hacer eso."],
+        [/coerce the result|0 rows/i, "No tienes permiso para modificar este producto."],
+        [/failed to fetch|networkerror|load failed/i, "No hay conexión con el servidor. Revisa tu internet."],
+        [/invalid email|unable to validate email/i, "El correo no es válido."],
+      ];
+      for (const [re, txt] of map) if (re.test(m)) return txt;
+      return m || "Algo salió mal. Inténtalo de nuevo.";
     }
+    const check = (res) => { if (res.error) throw new Error(niceError(res.error)); return res.data; };
 
-    const auth = {
-      list: readUsers,
-      async create({ username, password, role }) {
-        const users = readUsers();
-        const name = username.trim().toLowerCase();
-        if (!/^[a-z0-9._-]{3,30}$/.test(name)) throw new Error("El usuario debe tener de 3 a 30 caracteres: letras, números, punto, guion o guion bajo.");
-        if (password.length < 6) throw new Error("La contraseña debe tener al menos 6 caracteres.");
-        if (users.some((u) => u.username === name)) throw new Error("Ese nombre de usuario ya existe.");
-        const salt = uid();
-        const user = { id: uid(), username: name, role, salt, hash: await hashPw(password, salt) };
-        writeUsers([...users, user]);
-        return user;
+    /* ───────── Capa de datos ───────── */
+    const fromRow = (r) => ({ id: r.id, name: r.name, quantity: r.quantity, note: r.note, photo: r.photo_url || "", createdBy: r.created_by || "", createdByName: r.created_by_name || "", updatedAt: r.updated_at });
+    const photoPath = (url) => { const m = String(url || "").split(`/object/public/${BUCKET}/`)[1]; return m ? decodeURIComponent(m) : ""; };
+
+    async function uploadPhoto(dataUrl) {
+      const blob = await (await fetch(dataUrl)).blob();
+      const path = `${session.id}/${uid()}.jpg`;
+      check(await sb.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" }));
+      return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+    }
+    const dropPhoto = (url) => { const p = photoPath(url); return p ? Promise.resolve(sb.storage.from(BUCKET).remove([p])).catch(() => {}) : Promise.resolve(); };
+    const resolvePhoto = async (photo) => (photo && photo.startsWith("data:") ? uploadPhoto(photo) : photo || "");
+
+    const db = {
+      async list() { return check(await sb.from("items").select("*").order("updated_at", { ascending: false })).map(fromRow); },
+      async create({ name, quantity, note, photo }) {
+        const photo_url = await resolvePhoto(photo);
+        const row = check(await sb.from("items").insert({ name, quantity, note, photo_url, created_by: session.id, created_by_name: session.username }).select().single());
+        return fromRow(row);
       },
-      async login(username, password) {
-        const u = readUsers().find((x) => x.username === username.trim().toLowerCase());
-        if (!u || u.hash !== (await hashPw(password, u.salt))) throw new Error("Usuario o contraseña incorrectos.");
-        return u;
+      async update(id, { name, quantity, note, photo }, prevPhoto = "") {
+        const photo_url = await resolvePhoto(photo);
+        const row = check(await sb.from("items").update({ name, quantity, note, photo_url, updated_at: new Date().toISOString() }).eq("id", id).select().single());
+        if (prevPhoto && prevPhoto !== photo_url) dropPhoto(prevPhoto);
+        return fromRow(row);
       },
-      setRole(id, role) { writeUsers(readUsers().map((u) => (u.id === id ? { ...u, role } : u))); },
-      remove(id) { writeUsers(readUsers().filter((u) => u.id !== id)); },
+      async adjust(id, delta) {
+        const row = check(await sb.rpc("ajustar_cantidad", { item_id: id, delta }));
+        if (!row) throw new Error("Ese producto ya no existe.");
+        return fromRow(row);
+      },
+      async remove(id, photo) {
+        const rows = check(await sb.from("items").delete().eq("id", id).select());
+        if (!rows.length) throw new Error("No tienes permiso para eliminar este producto.");
+        dropPhoto(photo);
+      },
     };
 
-    /* Qué puede hacer cada rol. Cambia los true/false para ajustar permisos. */
+    /* ───────── Usuarios y permisos ───────── */
+    const auth = {
+      async signUp({ email, password, username }) {
+        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { username } } });
+        if (error) throw new Error(niceError(error));
+        return data;
+      },
+      async signIn(email, password) { return check(await sb.auth.signInWithPassword({ email, password })); },
+      async signOut() { try { await sb.auth.signOut(); } catch (e) {} },
+      async profile(id) {
+        const rows = check(await sb.from("profiles").select("*").eq("id", id));
+        if (!rows.length) throw new Error("Tu cuenta no tiene perfil. ¿Ejecutaste supabase.sql antes de registrarte?");
+        return rows[0];
+      },
+      async list() { return check(await sb.from("profiles").select("*").order("created_at")); },
+      async setRole(id, role) {
+        const rows = check(await sb.from("profiles").update({ role }).eq("id", id).select());
+        if (!rows.length) throw new Error("No se pudo cambiar el rol.");
+      },
+    };
+
+    /* Qué puede hacer cada rol en la interfaz. Los permisos de verdad los hace
+       cumplir Supabase (supabase.sql); esto solo muestra u oculta botones. */
     const PERMISOS = {
       admin:   { agregar: true, ajustarCantidad: true, editarTodo: true,  eliminar: true,  usuarios: true  },
       usuario: { agregar: true, ajustarCantidad: true, editarTodo: false, eliminar: false, usuarios: false },
@@ -338,15 +357,15 @@
     /* ───────── Interfaz ───────── */
     const $ = (id) => document.getElementById(id);
     const list = $("list"), empty = $("empty"), stats = $("stats"), q = $("q");
-    const dlg = $("dlg"), form = $("form"), err = $("err"), delBtn = $("del");
+    const dlg = $("dlg"), form = $("form"), err = $("err"), delBtn = $("del"), saveBtn = $("save");
     const fileInput = $("file"), preview = $("preview"), unpick = $("unpick");
-    let items = [], editingId = null, photoData = "";
+    let items = [], editingId = null, photoData = "", loading = false, loadError = "";
 
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const state = (n) => (n === 0 ? "out" : n <= LOW_STOCK ? "low" : "ok");
     const label = { out: "Agotado", low: "Quedan pocas", ok: "En stock" };
-    const thumbHTML = (name, photo) => photo ? `<img src="${photo}" alt="">` : esc((name.trim()[0] || "?").toUpperCase());
-
+    const roleName = (r) => (r === "admin" ? "Administrador" : "Usuario");
+    const thumbHTML = (name, photo) => photo ? `<img src="${esc(photo)}" alt="">` : esc((name.trim()[0] || "?").toUpperCase());
     function showError(msg) { err.textContent = msg; err.hidden = false; }
 
     function render() {
@@ -383,13 +402,18 @@
 
       empty.hidden = shown.length > 0;
       if (!shown.length) {
-        empty.innerHTML = items.length
-          ? `<strong>Sin resultados</strong>Ningún producto coincide con “${esc(q.value)}”.`
-          : `<strong>Tu inventario está vacío</strong>Agrega tu primer producto con su foto, cantidad y una nota.<br><button class="primary" id="empty-add" type="button">Agregar producto</button>`;
+        empty.innerHTML = loading ? `<strong>Cargando inventario…</strong>`
+          : loadError ? `<strong>No se pudo cargar el inventario</strong>${esc(loadError)}`
+          : items.length ? `<strong>Sin resultados</strong>Ningún producto coincide con “${esc(q.value)}”.`
+          : `<strong>Tu inventario está vacío</strong>Agrega tu primer producto con su foto, cantidad y una nota.${can("agregar") ? `<br><button class="primary" id="empty-add" type="button">Agregar producto</button>` : ""}`;
       }
     }
 
-    async function load() { items = await db.list(); render(); }
+    async function load() {
+      loading = true; loadError = ""; render();
+      try { items = await db.list(); } catch (ex) { loadError = ex.message; items = []; }
+      loading = false; render();
+    }
 
     function setPhoto(data) {
       photoData = data;
@@ -398,7 +422,7 @@
       $("pick").textContent = data ? "Cambiar foto" : "Subir foto";
     }
 
-    // Reduce la imagen a máx. 480 px y la comprime para que quepa en el navegador.
+    // Reduce la imagen a máx. 480 px y la comprime antes de subirla.
     function shrinkImage(file) {
       return new Promise((resolve, reject) => {
         const url = URL.createObjectURL(file);
@@ -419,7 +443,6 @@
 
     function openDialog(item) {
       editingId = item ? item.id : null;
-      $("dlg-title").textContent = item ? "Editar producto" : "Agregar producto";
       form.elements.name.value = item ? item.name : "";
       form.elements.quantity.value = item ? item.quantity : 1;
       form.elements.note.value = item ? item.note : "";
@@ -427,7 +450,7 @@
       fileInput.value = "";
       const editable = !item || canEdit(item);
       $("fields").disabled = !editable;
-      $("save").hidden = !editable;
+      saveBtn.hidden = !editable;
       $("dlg-title").textContent = !item ? "Agregar producto" : editable ? "Editar producto" : "Detalle del producto";
       delBtn.hidden = !item || !can("eliminar");
       delBtn.textContent = "Eliminar";
@@ -443,9 +466,14 @@
       const id = btn.closest(".row").dataset.id;
       const item = items.find((i) => i.id === id);
       if (btn.dataset.act === "edit") return openDialog(item);
-      const quantity = Math.max(0, item.quantity + (btn.dataset.act === "inc" ? 1 : -1));
-      if (quantity === item.quantity) return;
-      try { await db.update(id, { quantity }); await load(); } catch (ex) { alert(ex.message); }
+      if (!can("ajustarCantidad")) return;
+      const delta = btn.dataset.act === "inc" ? 1 : -1;
+      if (item.quantity + delta < 0) return;
+      try {
+        const row = await db.adjust(id, delta);
+        items = items.map((i) => (i.id === id ? row : i));
+        render();
+      } catch (ex) { alert(ex.message); load(); }
     });
 
     $("pick").addEventListener("click", () => fileInput.click());
@@ -465,12 +493,18 @@
       const note = form.elements.note.value.trim();
       if (!name) return showError("El nombre es obligatorio.");
       if (!Number.isInteger(quantity) || quantity < 0) return showError("La cantidad debe ser un número entero, 0 o mayor.");
+      saveBtn.disabled = true; saveBtn.textContent = "Guardando…"; err.hidden = true;
       try {
-        if (editingId) await db.update(editingId, { name, quantity, note, photo: photoData });
-        else await db.create({ name, quantity, note, photo: photoData, createdBy: session.id, createdByName: session.username });
+        if (editingId) {
+          const prev = items.find((i) => i.id === editingId);
+          await db.update(editingId, { name, quantity, note, photo: photoData }, prev ? prev.photo : "");
+        } else {
+          await db.create({ name, quantity, note, photo: photoData });
+        }
         dlg.close();
         await load();
       } catch (ex) { showError(ex.message); }
+      finally { saveBtn.disabled = false; saveBtn.textContent = "Guardar"; }
     });
 
     delBtn.addEventListener("click", async () => {
@@ -479,9 +513,12 @@
         delBtn.textContent = "Confirmar eliminación";
         return;
       }
-      await db.remove(editingId);
-      dlg.close();
-      await load();
+      try {
+        const prev = items.find((i) => i.id === editingId);
+        await db.remove(editingId, prev ? prev.photo : "");
+        dlg.close();
+        await load();
+      } catch (ex) { showError(ex.message); }
     });
 
     $("add").addEventListener("click", () => openDialog());
@@ -496,95 +533,111 @@
     });
 
     /* ───────── Acceso y gestión de usuarios ───────── */
-    const authEl = $("auth"), appEl = $("app"), authForm = $("auth-form"), authErr = $("auth-err");
-    const udlg = $("udlg"), uform = $("uform"), uerr = $("uerr");
-    const roleName = (r) => (r === "admin" ? "Administrador" : "Usuario");
+    const authEl = $("auth"), appEl = $("app"), authForm = $("auth-form"), authErr = $("auth-err"), authMsg = $("auth-msg"), authBtn = $("auth-submit");
+    const udlg = $("udlg"), uerr = $("uerr");
     let authMode = "login";
 
-    function showAuth(mode) {
-      authMode = mode; session = null;
-      appEl.hidden = true; authEl.hidden = false;
-      $("auth-title").textContent = mode === "setup" ? "Crea la cuenta de administrador" : "Inicia sesión";
-      $("auth-hint").textContent = mode === "setup"
-        ? "Es la primera vez que se abre Kárdex aquí. Esta cuenta podrá crear al resto de usuarios."
-        : "Entra con el usuario que te dio el administrador.";
-      $("auth-submit").textContent = mode === "setup" ? "Crear administrador" : "Entrar";
-      authForm.elements.password.autocomplete = mode === "setup" ? "new-password" : "current-password";
-      authForm.reset(); authErr.hidden = true;
-      authForm.elements.username.focus();
+    function showAuthError(msg) { authErr.textContent = msg; authErr.hidden = false; }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      const signup = mode === "signup";
+      $("auth-title").textContent = signup ? "Crea tu cuenta" : "Inicia sesión";
+      $("auth-hint").textContent = signup
+        ? "La primera cuenta que se crea queda como administrador. Las demás entran como usuario."
+        : "Entra con tu correo y contraseña.";
+      $("lbl-username").hidden = !signup;
+      authForm.elements.username.required = signup;
+      authForm.elements.password.autocomplete = signup ? "new-password" : "current-password";
+      authBtn.textContent = signup ? "Crear cuenta" : "Entrar";
+      $("auth-toggle").textContent = signup ? "¿Ya tienes cuenta? Inicia sesión" : "¿No tienes cuenta? Regístrate";
+      authErr.hidden = true; authMsg.hidden = true;
     }
 
-    function showApp(user) {
-      session = user;
+    function showAuth(mode = "login") {
+      session = null; items = [];
+      appEl.hidden = true; authEl.hidden = false;
+      authForm.reset();
+      setAuthMode(mode);
+    }
+
+    function showApp(profile) {
+      session = { id: profile.id, email: profile.email, username: profile.username, role: profile.role };
       authEl.hidden = true; appEl.hidden = false;
-      $("who").innerHTML = `${esc(user.username)} <em class="role ${user.role}">${roleName(user.role)}</em>`;
+      $("who").innerHTML = `${esc(session.username)} <em class="role ${session.role}">${roleName(session.role)}</em>`;
       $("add").hidden = !can("agregar");
       $("users-btn").hidden = !can("usuarios");
       load();
     }
 
-    authForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      try {
-        const user = authMode === "setup"
-          ? await auth.create({ username: authForm.elements.username.value, password: authForm.elements.password.value, role: "admin" })
-          : await auth.login(authForm.elements.username.value, authForm.elements.password.value);
-        try { localStorage.setItem(SESSION_KEY, user.id); } catch (ex) {}
-        showApp(user);
-      } catch (ex) { authErr.textContent = ex.message; authErr.hidden = false; }
-    });
-
-    $("logout").addEventListener("click", () => {
-      try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
-      showAuth("login");
-    });
-
-    function renderUsers() {
-      $("ulist").innerHTML = auth.list().map((u) => {
-        const me = u.id === session.id;
-        const controls = me
-          ? `<em class="role ${u.role}">${roleName(u.role)}</em><span></span>`
-          : `<select data-act="role" aria-label="Rol de ${esc(u.username)}">
-               <option value="usuario"${u.role === "usuario" ? " selected" : ""}>Usuario</option>
-               <option value="admin"${u.role === "admin" ? " selected" : ""}>Administrador</option>
-             </select>
-             <button type="button" class="danger" data-act="udel">Eliminar</button>`;
-        return `<li data-id="${esc(u.id)}"><span class="uname">${esc(u.username)}${me ? " (tú)" : ""}</span>${controls}</li>`;
-      }).join("");
+    async function enter(userId) {
+      try { showApp(await auth.profile(userId)); }
+      catch (ex) { await auth.signOut(); throw ex; }
     }
 
-    $("users-btn").addEventListener("click", () => { if (!can("usuarios")) return; renderUsers(); uerr.hidden = true; udlg.showModal(); });
+    $("auth-toggle").addEventListener("click", () => setAuthMode(authMode === "login" ? "signup" : "login"));
+
+    authForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!sb) return showAuthError("No se pudo cargar Supabase. Revisa tu conexión a internet y recarga la página.");
+      const email = authForm.elements.email.value.trim();
+      const password = authForm.elements.password.value;
+      const username = authForm.elements.username.value.trim();
+      authBtn.disabled = true; authErr.hidden = true; authMsg.hidden = true;
+      try {
+        if (authMode === "signup") {
+          if (username.length < 2 || username.length > 30) throw new Error("El nombre debe tener de 2 a 30 caracteres.");
+          const data = await auth.signUp({ email, password, username });
+          if (!data.session) {
+            setAuthMode("login");
+            authMsg.textContent = "Cuenta creada. Revisa tu correo para confirmarla y luego inicia sesión.";
+            authMsg.hidden = false;
+          } else await enter(data.user.id);
+        } else {
+          const data = await auth.signIn(email, password);
+          await enter(data.user.id);
+        }
+      } catch (ex) { showAuthError(ex.message); }
+      finally { authBtn.disabled = false; }
+    });
+
+    $("logout").addEventListener("click", async () => { await auth.signOut(); showAuth("login"); });
+    if (sb) sb.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT" && session) showAuth("login"); });
+
+    async function renderUsers() {
+      $("ulist").innerHTML = "<li>Cargando…</li>";
+      try {
+        const users = await auth.list();
+        $("ulist").innerHTML = users.map((u) => {
+          const me = u.id === session.id;
+          const ctl = me
+            ? `<em class="role ${u.role}">${roleName(u.role)}</em>`
+            : `<select data-act="role" aria-label="Rol de ${esc(u.username)}">
+                 <option value="usuario"${u.role === "usuario" ? " selected" : ""}>Usuario</option>
+                 <option value="admin"${u.role === "admin" ? " selected" : ""}>Administrador</option>
+               </select>`;
+          return `<li data-id="${esc(u.id)}"><span class="uname">${esc(u.username)}${me ? " (tú)" : ""}<small>${esc(u.email)}</small></span>${ctl}</li>`;
+        }).join("");
+      } catch (ex) { $("ulist").innerHTML = ""; uerr.textContent = ex.message; uerr.hidden = false; }
+    }
+
+    $("users-btn").addEventListener("click", () => { if (!can("usuarios")) return; uerr.hidden = true; renderUsers(); udlg.showModal(); });
     $("uclose").addEventListener("click", () => udlg.close());
     udlg.addEventListener("click", (e) => { if (e.target === udlg) udlg.close(); });
-
-    $("ulist").addEventListener("change", (e) => {
+    $("ulist").addEventListener("change", async (e) => {
       if (!can("usuarios") || e.target.dataset.act !== "role") return;
-      auth.setRole(e.target.closest("li").dataset.id, e.target.value);
-      renderUsers();
-    });
-    $("ulist").addEventListener("click", (e) => {
-      const btn = e.target.closest('[data-act="udel"]');
-      if (!btn || !can("usuarios")) return;
-      if (!btn.classList.contains("confirm")) { btn.classList.add("confirm"); btn.textContent = "¿Seguro?"; return; }
-      auth.remove(btn.closest("li").dataset.id);
+      try { await auth.setRole(e.target.closest("li").dataset.id, e.target.value); uerr.hidden = true; }
+      catch (ex) { uerr.textContent = ex.message; uerr.hidden = false; }
       renderUsers();
     });
 
-    uform.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!can("usuarios")) return;
+    (async function boot() {
+      if (!sb) { showAuth("login"); showAuthError("No se pudo cargar Supabase. Revisa tu conexión a internet y recarga la página."); return; }
       try {
-        await auth.create({ username: uform.elements.username.value, password: uform.elements.password.value, role: uform.elements.role.value });
-        uform.reset(); uerr.hidden = true;
-        renderUsers();
-      } catch (ex) { uerr.textContent = ex.message; uerr.hidden = false; }
-    });
-
-    (function boot() {
-      const users = auth.list();
-      let sid = ""; try { sid = localStorage.getItem(SESSION_KEY) || ""; } catch (e) {}
-      const user = users.find((u) => u.id === sid);
-      if (user) showApp(user); else showAuth(users.length ? "login" : "setup");
+        const { data } = await sb.auth.getSession();
+        if (data.session) { await enter(data.session.user.id); return; }
+      } catch (e) {}
+      showAuth("login");
     })();
   </script>
 </body>
